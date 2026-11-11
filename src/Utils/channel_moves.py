@@ -3,7 +3,8 @@ Shared helpers for moving channels between categories.
 
 `get_guild_lock` serialises all channel moves within a guild (nightly preparation, auto-pop and the
 manual `/students stash|pop` commands). `retry_transient` repeats a Discord call once if it failed for a
-transient network or server reason.
+transient network or server reason. `fetch_guild_channels` fetches the channels from Discord without
+failing on channel types the installed discord.py does not know.
 
 This module only depends on discord.py, so every coordinator can import it without import cycles.
 """
@@ -82,3 +83,40 @@ async def retry_transient(call: Callable[[], Awaitable[T]], *, delay: float | No
         print(f'[channel_moves] Transient error, retrying once: {e!r}')
     await asyncio.sleep(TRANSIENT_RETRY_DELAY if delay is None else delay)
     return await call()
+
+
+async def fetch_guild_channels(guild: discord.Guild) -> list[discord.abc.GuildChannel]:
+    """
+    Fetches all channels of the guild from Discord (not the cache), skipping channel types that the
+    installed discord.py does not know.
+
+    ``guild.fetch_channels`` raises ``InvalidData`` for the whole guild as soon as Discord returns a single
+    channel of a new type, which would break every caller (archiving, sorting, ``/dev orphans``). In that
+    case the raw channel list is parsed here and the unknown channels are left out, the same way
+    discord.py's gateway cache drops them.
+
+    Note:
+        The fallback uses discord.py internals (``_state.http``, ``_guild_channel_factory``), like the
+        bulk position update in ``Coordination.sorting``; discord.py is pinned in pyproject.toml.
+
+    Args:
+        guild (discord.Guild): The guild whose channels are fetched.
+
+    Returns:
+        list[discord.abc.GuildChannel]: All channels of known types.
+    """
+    try:
+        return list(await guild.fetch_channels())
+    except discord.InvalidData as e:
+        print(f'[channel_moves] fetch_channels failed ({e}), skipping channels of unknown type')
+
+    from discord.channel import _guild_channel_factory
+
+    channels: list[discord.abc.GuildChannel] = []
+    for data in await guild._state.http.get_all_guild_channels(guild.id):
+        factory, _ = _guild_channel_factory(data['type'])
+        if factory is None:
+            print(f'[channel_moves] Skipping channel {data["id"]} of unknown type {data["type"]}')
+            continue
+        channels.append(factory(guild=guild, state=guild._state, data=data))  # type: ignore[arg-type]
+    return channels

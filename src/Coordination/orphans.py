@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 import discord
 
 import Utils.environment  # noqa: F401  (must be imported before Utils.lwlogging, circular import)
-from Utils.channel_moves import get_guild_lock, retry_transient
+from Utils.channel_moves import fetch_guild_channels, get_guild_lock, retry_transient
 from Utils.database import DatabaseError, DatabaseManager, Subuser, TeacherHasStudentsError, TeacherStudentConnection, User
 from Utils.errors import CodeError
 from Utils.lwlogging import log
@@ -149,7 +149,7 @@ async def detect_orphans(guild: discord.Guild) -> OrphanReport:
     Raises:
         CodeError: If Discord returned no channels at all (would mark every connection as orphaned).
     """
-    channels = await retry_transient(guild.fetch_channels)
+    channels = await retry_transient(lambda: fetch_guild_channels(guild))
     if not channels:
         raise CodeError('Discord hat keine Channels geliefert, Prüfung abgebrochen')
     existing_channel_ids = {channel.id for channel in channels}

@@ -231,6 +231,31 @@ def test_unclear_membership_aborts_without_deleting(logs):
     assert all(connected(sid) for sid in CHANNEL)
 
 
+class UnknownTypeGuild(FakeGuild):
+    """Discord also returns a channel of a type discord.py does not know (production: type 20)."""
+
+    def __init__(self):
+        super().__init__()
+
+        async def get_all_guild_channels(guild_id):
+            raw = [{'id': str(cid), 'type': 0, 'name': f'ch-{cid}', 'position': 0, 'guild_id': str(GUILD)}
+                   for cid in self.channel_ids]
+            return raw + [{'id': '1569546836014931998', 'type': 20, 'name': 'new', 'position': 0, 'guild_id': str(GUILD)}]
+        self._state = SimpleNamespace(http=SimpleNamespace(get_all_guild_channels=get_all_guild_channels))
+
+    async def fetch_channels(self):
+        raise discord.InvalidData('Unknown channel type 20 for channel ID 1569546836014931998.')
+
+
+def test_channel_of_unknown_type_does_not_break_the_cleanup(logs):
+    seed()
+    message = run(UnknownTypeGuild(), apply=True)
+
+    assert not connected(GONE) and not connected(NAMELESS)
+    assert connected(STAYING) and connected(FINE)  # FINE's channel exists, the unknown one is just skipped
+    assert 'Gelöscht (2)' in message
+
+
 def test_no_channels_from_discord_aborts(logs):
     seed()
     with pytest.raises(CodeError):

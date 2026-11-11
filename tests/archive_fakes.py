@@ -82,6 +82,10 @@ class FakeGuild:
         self._next_id = 10_000
         self.lounge = SimpleNamespace(name='lounge', members=[])
         self.voice_channels = [self.lounge]
+        # Channels of a type the installed discord.py does not know (channel id -> raw type)
+        self.unknown_types: dict[int, int] = {}
+        self.raw_fetches = 0
+        self._state = SimpleNamespace(http=SimpleNamespace(get_all_guild_channels=self._raw_channels))
 
     @property
     def categories(self):
@@ -103,6 +107,11 @@ class FakeGuild:
         self.cached_channels.append(channel)
         return channel
 
+    def add_unknown_channel(self, id, channel_type, category_id):
+        """A channel of a type discord.py does not know: it counts on Discord, the gateway cache drops it."""
+        self.server_parent[id] = category_id
+        self.unknown_types[id] = channel_type
+
     def fill(self, category_id, count, start):
         return [self.add_channel(start + i, f'alt-{start + i}', category_id) for i in range(count)]
 
@@ -122,9 +131,22 @@ class FakeGuild:
         self.fetches += 1
         if self.fail_fetches:
             raise self.fail_fetches.pop(0)
+        for id, channel_type in self.unknown_types.items():
+            # Like discord.py 2.7.1 (guild.py fetch_channels): one unknown type fails the whole request
+            raise discord.InvalidData(f'Unknown channel type {channel_type} for channel ID {id}.')
         fresh = [FakeCategory(self, id, name) for id, name in self.server_categories.items()]
         fresh += [FakeChannel(self, id, f'ch-{id}', parent) for id, parent in self.server_parent.items()]
         return fresh
+
+    async def _raw_channels(self, guild_id):
+        """Raw REST payload of GET /guilds/{id}/channels (what discord.py parses in fetch_channels)."""
+        self.raw_fetches += 1
+        raw = [{'id': str(id), 'type': 4, 'name': name, 'position': 0, 'guild_id': str(self.id)}
+               for id, name in self.server_categories.items()]
+        raw += [{'id': str(id), 'type': self.unknown_types.get(id, 0), 'name': f'ch-{id}', 'position': 0,
+                 'parent_id': str(parent) if parent is not None else None, 'guild_id': str(self.id)}
+                for id, parent in self.server_parent.items()]
+        return raw
 
     async def create_category(self, name):
         self._next_id += 1

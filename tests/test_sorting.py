@@ -150,6 +150,40 @@ def test_sort_category_skips_disallowed_category(monkeypatch):
     assert guild.fetch_calls == 0
 
 
+def test_sort_category_ignores_a_channel_of_unknown_type(monkeypatch):
+    # discord.py 2.7.1 fails the whole fetch_channels on one unknown channel type (production: type 20)
+    raw = [
+        {'id': '100', 'type': 4, 'name': 'Teacher', 'position': 0, 'guild_id': '1'},
+        {'id': '10', 'type': 0, 'name': 'bert', 'position': 41, 'parent_id': '100', 'guild_id': '1'},
+        {'id': '11', 'type': 0, 'name': 'cmd', 'position': 43, 'parent_id': '100', 'guild_id': '1'},
+        {'id': '12', 'type': 0, 'name': 'Anna', 'position': 40, 'parent_id': '100', 'guild_id': '1'},
+        {'id': '1569546836014931998', 'type': 20, 'name': 'new', 'position': 0, 'parent_id': None, 'guild_id': '1'},
+    ]
+
+    class UnknownTypeGuild:
+        id = 1
+
+        def __init__(self):
+            async def get_all_guild_channels(guild_id):
+                return raw
+            self._state = SimpleNamespace(http=SimpleNamespace(get_all_guild_channels=get_all_guild_channels))
+
+        async def fetch_channels(self):
+            raise discord.InvalidData('Unknown channel type 20 for channel ID 1569546836014931998.')
+
+    guild = UnknownTypeGuild()
+    category = SimpleNamespace(id=100, name='Teacher', guild=guild)
+
+    calls = run_sort(monkeypatch, guild, category)
+
+    assert len(calls) == 1
+    assert calls[0][1] == [
+        {"id": 11, "position": 0},
+        {"id": 12, "position": 1},
+        {"id": 10, "position": 2},
+    ]
+
+
 def test_bulk_update_positions_uses_http_client():
     calls = []
 

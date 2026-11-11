@@ -1,6 +1,7 @@
 import discord
 
 from Utils.archive import ArchiveCategory
+from Utils.channel_moves import fetch_guild_channels
 import Utils.database as db
 
 
@@ -112,7 +113,7 @@ class ChannelSortingCoordinator:
 
         guild = category.guild
         channels = [
-            c for c in await guild.fetch_channels()
+            c for c in await fetch_guild_channels(guild)
             if isinstance(c, discord.TextChannel) and c.category_id == category.id
         ]
 

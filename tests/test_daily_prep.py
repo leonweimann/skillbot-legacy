@@ -836,4 +836,33 @@ def test_all_archives_full_creates_new_archive_during_stash_all(lagging):
     assert result.failed == [] and len(result.stashed) == 2
     assert lagging.guild.created == ['🗄️ Wissensspeicher']
 
+
+UNKNOWN_CHANNEL_ID = 1569546836014931998  # Production: "Unknown channel type 20 for channel ID ..."
+
+
+def test_stash_all_archives_despite_a_channel_of_unknown_type(lagging):
+    # One channel of a type discord.py does not know must not stop the archiving of the student channels
+    lagging.guild.add_unknown_channel(UNKNOWN_CHANNEL_ID, 20, None)
+    for i in range(3):
+        lagging.add_student(40 + i, f'Schueler {i}', TEACHER_CATEGORY_ID)
+
+    result = asyncio.run(daily_prep.stash_all(lagging.guild, TEACHER_ID))
+
+    assert result.failed == [] and result.failure_reasons == {}
+    assert len(result.stashed) == 3
+    assert lagging.guild.server_count(ARCHIVE_CATEGORY_ID) == 3
+
+
+def test_unknown_channel_in_an_archive_still_counts_towards_its_limit(lagging):
+    # Archive A is full on Discord only because of the unknown channel (49 known + 1 unknown)
+    lagging.guild.fill(ARCHIVE_CATEGORY_ID, 49, start=2000)
+    lagging.guild.add_unknown_channel(UNKNOWN_CHANNEL_ID, 20, ARCHIVE_CATEGORY_ID)
+    lagging.add_student(40, 'Schueler 0', TEACHER_CATEGORY_ID)
+
+    result = asyncio.run(daily_prep.stash_all(lagging.guild, TEACHER_ID))
+
+    assert result.failed == [] and len(result.stashed) == 1
+    assert lagging.guild.server_count(ARCHIVE_CATEGORY_ID) == 50
+    assert lagging.guild.server_count(ARCHIVE_B_ID) == 1
+
 # endregion

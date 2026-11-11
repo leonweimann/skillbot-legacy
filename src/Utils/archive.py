@@ -3,7 +3,7 @@ from typing import Iterator, Optional
 
 import discord
 
-from Utils.channel_moves import retry_transient
+from Utils.channel_moves import fetch_guild_channels, retry_transient
 from Utils.database import Archive
 from Utils.errors import CodeError
 
@@ -350,7 +350,7 @@ class ArchiveAllocator:
         Returns:
             ArchiveAllocator: The allocator (one ``fetch_channels`` request).
         """
-        fetched = await retry_transient(guild.fetch_channels)
+        fetched = await retry_transient(lambda: fetch_guild_channels(guild))
         fetched_by_id = {channel.id: channel for channel in fetched}
         counts: Counter = Counter()
         parents: dict[int, Optional[int]] = {}
