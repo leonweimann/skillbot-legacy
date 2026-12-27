@@ -1,0 +1,24 @@
+# Dokploy builds main in the existing production project. Never run a second copy.
+services:
+  skillbot:
+    image: knotum-bot-legacy:main
+    pull_policy: build
+    build:
+      context: .
+      labels:
+        org.opencontainers.image.source: https://github.com/leonweimann/skillbot-legacy
+    restart: unless-stopped
+    stop_signal: SIGINT
+    stop_grace_period: 60s
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?Discord token missing}
+      MS_CLIENT_ID: ${MS_CLIENT_ID:?Microsoft client ID missing}
+      MS_TENANT_ID: ${MS_TENANT_ID:?Microsoft tenant ID missing}
+    volumes:
+      - skillbot-data:/app/data
+
+# Fail if the existing SQLite volume is missing. Never create an empty replacement.
+volumes:
+  skillbot-data:
+    external: true
+    name: ${KNOTUM_BOT_VOLUME:?Set the verified existing volume name}
